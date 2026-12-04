@@ -70,15 +70,18 @@ for (let i = 0; i < all.length; i++) index.set(all[i], i);
 let pl;
 try { pl = Music.userPlaylists.byName(%s); pl.name(); %s }
 catch (e) { pl = Music.make({new: 'playlist', withProperties: {name: %s}}); }
+const queued = new Set();
+if (!%t) { try { for (const id of pl.tracks.persistentID()) queued.add(id); } catch (e) {} }
 let n = 0;
 for (const id of want) {
   const i = index.get(id);
-  if (i === undefined) continue;
+  if (i === undefined || queued.has(id)) continue;
+  queued.add(id);
   try { Music.duplicate(lib.tracks[i], {to: pl}); n++; } catch (e) {}
 }
 if (%t && n > 0) pl.play();
 JSON.stringify({queued: n});
-`, want, qn, clear, qn, play)
+`, want, qn, clear, qn, play, play)
 }
 
 func trackIDs(tracks []music.LibraryTrack) []string {

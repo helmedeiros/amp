@@ -37,6 +37,8 @@ func TestPlayerQueueOps(t *testing.T) {
 	require.Len(t, fa.calls, 2)
 	assert.Contains(t, fa.calls[1].script, `const want = ["P2","P1"];`)
 	assert.NotContains(t, fa.calls[1].script, "Music.delete(pl.tracks)")
+	assert.Contains(t, fa.calls[1].script, "if (!false) { try { for (const id of pl.tracks.persistentID()) queued.add(id)")
+	assert.Contains(t, fa.calls[1].script, "queued.has(id)")
 	assert.Contains(t, fa.calls[1].script, "if (false && n > 0) pl.play();")
 
 	fc := &fakeRunner{out: []byte(`{"cleared":true}`)}
