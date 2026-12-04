@@ -304,3 +304,11 @@ func TestAppAmpPlayStopsFollowing(t *testing.T) {
 
 	assert.False(t, next.(app).queue.following())
 }
+
+func TestFailedTabLoadShowsNotice(t *testing.T) {
+	t.Parallel()
+
+	m := newFollowApp(&stubController{})
+	m = update(t, m, tabItemsMsg{tab: tabQueue, err: errors.New("osascript: signal: killed"), view: queueView{}})
+	assert.Contains(t, m.notice, "could not load Queue")
+}
