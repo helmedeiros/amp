@@ -47,7 +47,9 @@ func (r execRunner) Run(ctx context.Context, lang language, script string) ([]by
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 
-	out, err := exec.CommandContext(ctx, "osascript", args...).Output()
+	cmd := exec.CommandContext(ctx, "osascript", args...)
+	killWithChildren(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
