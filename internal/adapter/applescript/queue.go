@@ -8,7 +8,9 @@ import (
 // queuePlaylistName is the amp-owned playlist used as the play queue.
 const queuePlaylistName = "amp queue"
 
-// queueTracksScript reads the tracks currently in the queue playlist. A missing
+// queueTracksScript reads the tracks currently in the queue playlist with one
+// bulk Apple Event per column (a per-track read costs 4 events each and takes
+// minutes on a large queue). A missing
 // playlist (or any unreadable track) yields fewer entries rather than an error.
 func queueTracksScript() string {
 	qn, _ := json.Marshal(queuePlaylistName)
@@ -18,8 +20,10 @@ const out = [];
 try {
   const pl = Music.userPlaylists.byName(%s);
   pl.name();
-  for (const t of pl.tracks()) {
-    try { out.push({name: t.name(), artist: t.artist(), album: t.album(), duration: t.duration()}); } catch (e) {}
+  const tr = pl.tracks;
+  const names = tr.name(), artists = tr.artist(), albums = tr.album(), durations = tr.duration();
+  for (let i = 0; i < names.length; i++) {
+    out.push({name: names[i], artist: artists[i], album: albums[i], duration: durations[i]});
   }
 } catch (e) {}
 JSON.stringify(out);

@@ -14,6 +14,8 @@ func TestQueueScripts(t *testing.T) {
 	t.Parallel()
 
 	assert.Contains(t, queueTracksScript(), `Music.userPlaylists.byName("amp queue")`)
+	assert.Contains(t, queueTracksScript(), "tr.name()")
+	assert.NotContains(t, queueTracksScript(), "pl.tracks()")
 	assert.Contains(t, queueClearScript(), "Music.delete(pl.tracks)")
 
 	at := playQueueAtScript(3)
