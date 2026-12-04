@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -178,6 +179,7 @@ type app struct {
 	themes    []theme
 	themeIdx  int
 	saveTheme func(string) error
+	loads     *tabLoads
 }
 
 func newApp(ctx context.Context, ctrl port.Controller, stream <-chan music.Status) app {
@@ -195,6 +197,7 @@ func newApp(ctx context.Context, ctrl port.Controller, stream <-chan music.Statu
 		catalogOn: ctrl.CatalogEnabled(),
 		width:     80, height: 24,
 		theme: flatTheme(lipgloss.DefaultRenderer()),
+		loads: newTabLoads(len(tabNames)),
 	}
 }
 
@@ -213,7 +216,7 @@ func waitForStatus(stream <-chan music.Status) tea.Cmd {
 }
 
 func (m app) loadTab(tab tabID) tea.Cmd {
-	ctx, ctrl, view := m.ctx, m.ctrl, m.queue
+	ctx, ctrl, view := m.loads.begin(m.ctx, tab), m.ctrl, m.queue
 	return func() tea.Msg {
 		if tab == tabQueue {
 			ts, err := queueTracks(ctx, ctrl, view)
@@ -295,7 +298,7 @@ func (m app) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.tab == tabQueue {
 				m.syncQueue(true)
 			}
-		} else {
+		} else if !errors.Is(msg.err, context.Canceled) {
 			m.notice = "could not load " + tabNames[msg.tab] + ": " + msg.err.Error()
 		}
 		return m, nil
