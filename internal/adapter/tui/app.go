@@ -295,6 +295,8 @@ func (m app) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.tab == tabQueue {
 				m.syncQueue(true)
 			}
+		} else {
+			m.notice = "could not load " + tabNames[msg.tab] + ": " + msg.err.Error()
 		}
 		return m, nil
 
