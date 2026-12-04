@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.1] - 2026-12-04
+
+### Fixed
+
+- **The TUI Queue tab no longer comes up empty on a large queue.** The queue was
+  read one track at a time (4 Apple Events each), which took minutes on a
+  26k-track queue and never finished. It is now read in a few bulk calls: a
+  26k-track queue loads in about 1.5s.
+- **A hung Music.app call can no longer block forever.** Every osascript call
+  has a 30s limit, and on timeout or cancel the whole process group is killed,
+  so no helper process is left running.
+- **A failed tab load says why.** The TUI shows "could not load <tab>: <error>"
+  instead of an empty list.
+- **Switching tabs no longer stacks slow reads.** Starting a load cancels the
+  previous load of the same tab.
+- **`amp queue add` no longer grows the queue without bound.** Tracks already in
+  the queue, and duplicates within one add, are skipped.
+
 ## [0.11.0] - 2026-11-16
 
 ### Changed
