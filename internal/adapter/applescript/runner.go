@@ -5,7 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"time"
 )
+
+// scriptTimeout is the ceiling for a single osascript call, so a stuck Music.app
+// request cannot block a caller forever.
+const scriptTimeout = 30 * time.Second
 
 // language selects the scripting language osascript interprets.
 type language int
@@ -23,14 +28,24 @@ type runner interface {
 }
 
 // execRunner runs scripts with the real /usr/bin/osascript.
-type execRunner struct{}
+type execRunner struct {
+	// timeout overrides scriptTimeout when set.
+	timeout time.Duration
+}
 
-func (execRunner) Run(ctx context.Context, lang language, script string) ([]byte, error) {
+func (r execRunner) Run(ctx context.Context, lang language, script string) ([]byte, error) {
 	args := make([]string, 0, 4)
 	if lang == javaScript {
 		args = append(args, "-l", "JavaScript")
 	}
 	args = append(args, "-e", script)
+
+	limit := scriptTimeout
+	if r.timeout > 0 {
+		limit = r.timeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
 
 	out, err := exec.CommandContext(ctx, "osascript", args...).Output()
 	if err != nil {
