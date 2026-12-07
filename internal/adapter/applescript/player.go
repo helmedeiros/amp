@@ -87,7 +87,7 @@ func (p *Player) PlaySearch(ctx context.Context, query string, limit, start int)
 	if err != nil || len(ranked) == 0 {
 		return err
 	}
-	_, err = p.run.Run(ctx, javaScript, queueIDsScript(trackIDs(rotate(ranked, start)), true))
+	_, err = p.run.Run(ctx, javaScript, queueIDsScript(trackIDs(rotate(ranked, start)), true, music.MaxQueueSize))
 	return err
 }
 
@@ -198,21 +198,26 @@ func (p *Player) Queue(ctx context.Context) ([]music.Track, error) {
 }
 
 // QueueAdd appends the search results to the queue and returns how many were
-// added.
+// added. When the queue reaches music.MaxQueueSize it returns the count so far
+// together with music.ErrQueueFull.
 func (p *Player) QueueAdd(ctx context.Context, query string, limit int) (int, error) {
 	ranked, err := p.rank(ctx, query, limit)
 	if err != nil || len(ranked) == 0 {
 		return 0, err
 	}
-	out, err := p.run.Run(ctx, javaScript, queueIDsScript(trackIDs(ranked), false))
+	out, err := p.run.Run(ctx, javaScript, queueIDsScript(trackIDs(ranked), false, music.MaxQueueSize))
 	if err != nil {
 		return 0, err
 	}
 	var res struct {
-		Queued int `json:"queued"`
+		Queued int  `json:"queued"`
+		Full   bool `json:"full"`
 	}
 	if err := json.Unmarshal(out, &res); err != nil {
 		return 0, fmt.Errorf("decode queue add: %w", err)
+	}
+	if res.Full {
+		return res.Queued, music.ErrQueueFull
 	}
 	return res.Queued, nil
 }

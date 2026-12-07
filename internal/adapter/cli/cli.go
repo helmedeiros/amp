@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -352,23 +354,46 @@ func queueCmd(ctrl port.Controller) *cobra.Command {
 
 func queueAddCmd(ctrl port.Controller) *cobra.Command {
 	var limit int
+	var yes bool
 
 	cmd := &cobra.Command{
 		Use:   "add <query>",
 		Short: "Append search results to the queue without playing",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			out := cmd.OutOrStdout()
+			if limit == 0 && !yes && !confirm(cmd.InOrStdin(), out,
+				fmt.Sprintf("--limit 0 adds every match (the queue holds at most %d tracks). Continue? [y/N] ", music.MaxQueueSize)) {
+				return fmt.Errorf("aborted: pass --limit N, or --yes to skip this prompt")
+			}
 			n, err := ctrl.QueueAdd(cmd.Context(), strings.Join(args, " "), limit)
+			if errors.Is(err, music.ErrQueueFull) {
+				fmt.Fprintf(out, "added %d to queue; queue is full (max %d), run: amp queue clear\n", n, music.MaxQueueSize)
+				return nil
+			}
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "added %d to queue\n", n)
+			fmt.Fprintf(out, "added %d to queue\n", n)
 			return nil
 		},
 	}
-	cmd.Flags().IntVar(&limit, "limit", 50, "maximum results to add (0 for all)")
+	cmd.Flags().IntVar(&limit, "limit", 50, "maximum results to add (0 for all, asks first)")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip the confirmation for --limit 0")
 
 	return cmd
+}
+
+// confirm asks a yes/no question and reports whether the answer was yes. Empty
+// input or end of input (no terminal) counts as no.
+func confirm(in io.Reader, out io.Writer, prompt string) bool {
+	fmt.Fprint(out, prompt)
+	line, _ := bufio.NewReader(in).ReadString('\n')
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "y", "yes":
+		return true
+	}
+	return false
 }
 
 func queueClearCmd(ctrl port.Controller) *cobra.Command {
