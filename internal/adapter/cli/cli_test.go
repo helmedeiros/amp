@@ -27,6 +27,7 @@ type fakeController struct {
 	repeatSet    music.RepeatMode
 	searchQuery  string
 	searchLimit  int
+	queueAddErr  error
 	searchResult []music.Track
 	playlists    []music.Playlist
 	names        []string
@@ -84,7 +85,7 @@ func (f *fakeController) Queue(context.Context) ([]music.Track, error) {
 func (f *fakeController) QueueAdd(_ context.Context, query string, limit int) (int, error) {
 	f.calls = append(f.calls, "QueueAdd")
 	f.searchQuery, f.searchLimit = query, limit
-	return len(f.searchResult), nil
+	return len(f.searchResult), f.queueAddErr
 }
 
 func (f *fakeController) QueueClear(context.Context) error {
@@ -310,6 +311,65 @@ func TestQueueAddCommand(t *testing.T) {
 	assert.Equal(t, []string{"QueueAdd"}, ctrl.calls)
 	assert.Equal(t, "daft punk", ctrl.searchQuery)
 	assert.Contains(t, out, "added 2 to queue")
+}
+
+func runWithInput(t *testing.T, ctrl *fakeController, input string, args ...string) (string, error) {
+	t.Helper()
+
+	var out bytes.Buffer
+	cmd := cli.NewRootCmd(ctrl, nil)
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetIn(strings.NewReader(input))
+	cmd.SetArgs(args)
+
+	err := cmd.Execute()
+	return out.String(), err
+}
+
+func TestQueueAddLimitZeroAsksForConfirmation(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		input   string
+		args    []string
+		added   bool
+		wantErr bool
+	}{
+		{"yes", "y\n", []string{"queue", "add", "--limit", "0", "x"}, true, false},
+		{"no", "n\n", []string{"queue", "add", "--limit", "0", "x"}, false, true},
+		{"empty input", "", []string{"queue", "add", "--limit", "0", "x"}, false, true},
+		{"--yes skips the prompt", "", []string{"queue", "add", "--limit", "0", "--yes", "x"}, true, false},
+		{"a limit never asks", "", []string{"queue", "add", "--limit", "5", "x"}, true, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctrl := &fakeController{}
+			out, err := runWithInput(t, ctrl, tc.input, tc.args...)
+
+			assert.Equal(t, tc.added, len(ctrl.calls) == 1, out)
+			if tc.wantErr {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "aborted")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+func TestQueueAddReportsAFullQueue(t *testing.T) {
+	t.Parallel()
+
+	ctrl := &fakeController{searchResult: []music.Track{{Name: "a"}}, queueAddErr: music.ErrQueueFull}
+	out, err := runWithInput(t, ctrl, "", "queue", "add", "x")
+
+	require.NoError(t, err)
+	assert.Contains(t, out, "added 1 to queue; queue is full (max 1000)")
+	assert.Contains(t, out, "amp queue clear")
 }
 
 func TestQueueClearCommand(t *testing.T) {

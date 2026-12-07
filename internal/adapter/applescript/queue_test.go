@@ -39,8 +39,9 @@ func TestPlayerQueueOps(t *testing.T) {
 	require.Len(t, fa.calls, 2)
 	assert.Contains(t, fa.calls[1].script, `const want = ["P2","P1"];`)
 	assert.NotContains(t, fa.calls[1].script, "Music.delete(pl.tracks)")
-	assert.Contains(t, fa.calls[1].script, "if (!false) { try { for (const id of pl.tracks.persistentID()) queued.add(id)")
+	assert.Contains(t, fa.calls[1].script, "if (!false) { try { const cur = pl.tracks.persistentID();")
 	assert.Contains(t, fa.calls[1].script, "queued.has(id)")
+	assert.Contains(t, fa.calls[1].script, "if (size >= 1000) { full = true; break; }")
 	assert.Contains(t, fa.calls[1].script, "if (false && n > 0) pl.play();")
 
 	fc := &fakeRunner{out: []byte(`{"cleared":true}`)}
@@ -110,4 +111,14 @@ func TestPlayerPlayPlaylistAndAlbum(t *testing.T) {
 	assert.Contains(t, fa.calls[0].script, `"Discovery"`)
 	assert.Equal(t, music.AlbumCoverage{Queued: 2, Total: 11}, cov)
 	assert.True(t, cov.Partial(), "2 of 11 tracks is a partial album")
+}
+
+func TestQueueAddReportsFullQueue(t *testing.T) {
+	t.Parallel()
+
+	f := &fakeRunner{outs: [][]byte{[]byte(library), []byte(`{"queued":3,"full":true}`)}}
+	n, err := newPlayer(f).QueueAdd(context.Background(), "daft punk", 0)
+
+	require.ErrorIs(t, err, music.ErrQueueFull)
+	assert.Equal(t, 3, n)
 }

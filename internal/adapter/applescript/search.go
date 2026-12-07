@@ -53,7 +53,7 @@ func parseLibraryTracks(raw []byte) ([]music.LibraryTrack, error) {
 	return tracks, nil
 }
 
-func queueIDsScript(ids []string, play bool) string {
+func queueIDsScript(ids []string, play bool, max int) string {
 	want, _ := json.Marshal(ids)
 	qn, _ := json.Marshal(queuePlaylistName)
 	clear := ""
@@ -71,17 +71,20 @@ let pl;
 try { pl = Music.userPlaylists.byName(%s); pl.name(); %s }
 catch (e) { pl = Music.make({new: 'playlist', withProperties: {name: %s}}); }
 const queued = new Set();
-if (!%t) { try { for (const id of pl.tracks.persistentID()) queued.add(id); } catch (e) {} }
+let size = 0;
+if (!%t) { try { const cur = pl.tracks.persistentID(); size = cur.length; for (const id of cur) queued.add(id); } catch (e) {} }
 let n = 0;
+let full = false;
 for (const id of want) {
   const i = index.get(id);
   if (i === undefined || queued.has(id)) continue;
+  if (size >= %d) { full = true; break; }
   queued.add(id);
-  try { Music.duplicate(lib.tracks[i], {to: pl}); n++; } catch (e) {}
+  try { Music.duplicate(lib.tracks[i], {to: pl}); n++; size++; } catch (e) {}
 }
 if (%t && n > 0) pl.play();
-JSON.stringify({queued: n});
-`, want, qn, clear, qn, play, play)
+JSON.stringify({queued: n, full: full});
+`, want, qn, clear, qn, play, max, play)
 }
 
 func trackIDs(tracks []music.LibraryTrack) []string {
