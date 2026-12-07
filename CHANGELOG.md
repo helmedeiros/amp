@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-12-07
+
+### Changed
+
+- **The queue holds at most 1000 tracks.** `amp queue add` stops at the limit,
+  says the queue is full and points to `amp queue clear`. A runaway or repeated
+  add can no longer grow the queue into tens of thousands of tracks.
+- **`amp queue add --limit 0` asks before adding every match.** Pass `--yes` to
+  skip the prompt in scripts; with no terminal input it aborts.
+
 ## [0.11.1] - 2026-12-04
 
 ### Fixed
