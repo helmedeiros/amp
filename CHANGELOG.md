@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.1] - 2026-12-07
+
+### Fixed
+
+- **Playing or queueing a search result, artist or album no longer queues the
+  wrong tracks.** Tracks were looked up by position in the library, which does
+  not line up with Music's bulk columns on large libraries, so selecting one
+  artist could queue another's songs. They are now fetched by database id.
+
 ## [0.12.0] - 2026-12-07
 
 ### Changed
