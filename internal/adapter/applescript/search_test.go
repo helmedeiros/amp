@@ -144,3 +144,9 @@ func TestRotate(t *testing.T) {
 	assert.Equal(t, []int{3, 1, 2}, rotate([]int{1, 2, 3}, -1))
 	assert.Empty(t, rotate([]int{}, 4))
 }
+
+func TestQueueIDsScriptFetchesTracksByDatabaseID(t *testing.T) {
+	s := queueIDsScript([]string{"A"}, true, 10)
+	assert.Contains(t, s, "lib.tracks.byId(i)")
+	assert.NotContains(t, s, "lib.tracks[i]", "positional access misaligns with the bulk columns")
+}

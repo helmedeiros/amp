@@ -64,9 +64,12 @@ func queueIDsScript(ids []string, play bool, max int) string {
 const Music = Application('Music');
 const lib = Music.libraryPlaylists[0];
 const want = %s;
+// Positional access does not line up with the bulk columns, so
+// resolve each persistent ID to its database id and fetch the track by that.
 const index = new Map();
 const all = lib.tracks.persistentID();
-for (let i = 0; i < all.length; i++) index.set(all[i], i);
+const dbIDs = lib.tracks.id();
+for (let i = 0; i < all.length; i++) index.set(all[i], dbIDs[i]);
 let pl;
 try { pl = Music.userPlaylists.byName(%s); pl.name(); %s }
 catch (e) { pl = Music.make({new: 'playlist', withProperties: {name: %s}}); }
@@ -80,7 +83,7 @@ for (const id of want) {
   if (i === undefined || queued.has(id)) continue;
   if (size >= %d) { full = true; break; }
   queued.add(id);
-  try { Music.duplicate(lib.tracks[i], {to: pl}); n++; size++; } catch (e) {}
+  try { Music.duplicate(lib.tracks.byId(i), {to: pl}); n++; size++; } catch (e) {}
 }
 if (%t && n > 0) pl.play();
 JSON.stringify({queued: n, full: full});
