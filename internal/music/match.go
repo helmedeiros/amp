@@ -21,7 +21,14 @@ var (
 	secondaryScores = [...]int{0, 12, 18, 24, 30, 38, 44}
 )
 
-const scoreWordsAnyOrder = 35
+const (
+	scoreWordsAnyOrder = 35
+	scoreAcronym       = 14
+	scoreTypo          = 8
+
+	minFuzzyLen   = 4 // shorter words are too ambiguous to guess at
+	minAcronymLen = 3
+)
 
 // Match scores how well query matches c. Every query word must appear
 // somewhere in the candidate (any order); the score is the best of the
@@ -43,7 +50,7 @@ func Match(query string, c Candidate) (score int, ok bool) {
 	}
 	for _, w := range words {
 		if !strings.Contains(hay, w) {
-			return 0, false
+			return fuzzyMatch(words, primary, hay)
 		}
 	}
 
@@ -55,6 +62,77 @@ func Match(query string, c Candidate) (score int, ok bool) {
 		best = max(best, scoreWordsAnyOrder)
 	}
 	return max(best, 1), true
+}
+
+// fuzzyMatch is the fallback when a query word is not found verbatim: the whole
+// query may be the initials of the primary name ("qotsa"), or every word may be
+// within a typo of a word in the candidate. Both score below any literal match.
+func fuzzyMatch(words []string, primary, hay string) (int, bool) {
+	if len(words) == 1 && len(words[0]) >= minAcronymLen && words[0] == initials(primary) {
+		return scoreAcronym, true
+	}
+	hayWords := strings.Fields(hay)
+	for _, w := range words {
+		if !strings.Contains(hay, w) && !nearAny(w, hayWords) {
+			return 0, false
+		}
+	}
+	return scoreTypo, true
+}
+
+func initials(s string) string {
+	var b strings.Builder
+	for _, w := range strings.Fields(s) {
+		b.WriteByte(w[0])
+	}
+	return b.String()
+}
+
+// nearAny reports whether w is within one edit of a candidate word (two for
+// long words); words under minFuzzyLen only ever match exactly.
+func nearAny(w string, hayWords []string) bool {
+	if len(w) < minFuzzyLen {
+		return false
+	}
+	tolerance := 1
+	if len(w) >= 8 {
+		tolerance = 2
+	}
+	for _, h := range hayWords {
+		if abs(len(h)-len(w)) <= tolerance && editDistance(w, h) <= tolerance {
+			return true
+		}
+	}
+	return false
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
+// editDistance is the Levenshtein distance between a and b.
+func editDistance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	prev := make([]int, len(rb)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur := make([]int, len(rb)+1)
+		cur[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(rb)]
 }
 
 // Rank returns the indices of items that match query, best match first. Ties

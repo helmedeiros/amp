@@ -91,3 +91,37 @@ func TestMatchReportsNoMatch(t *testing.T) {
 
 	assert.False(t, ok)
 }
+
+func TestRankToleratesATypo(t *testing.T) {
+	t.Parallel()
+
+	rows := []row{{"This Is Nirvana", nil}, {"Smash Pumpkins", nil}}
+
+	assert.Equal(t, []string{"This Is Nirvana"}, rankNames("nirvna", rows))
+	assert.Equal(t, []string{"Smash Pumpkins"}, rankNames("pumpkns", rows))
+}
+
+func TestRankMatchesAnAcronymOfTheName(t *testing.T) {
+	t.Parallel()
+
+	rows := []row{{"Queens of the Stone Age", nil}, {"Quiet Riot", nil}}
+
+	assert.Equal(t, []string{"Queens of the Stone Age"}, rankNames("qotsa", rows))
+}
+
+func TestRankPutsExactHitsAboveFuzzyOnes(t *testing.T) {
+	t.Parallel()
+
+	rows := []row{{"Nirvna Tribute", nil}, {"Nirvana", nil}}
+
+	assert.Equal(t, []string{"Nirvana", "Nirvna Tribute"}, rankNames("nirvana", rows))
+}
+
+func TestRankDoesNotFuzzyMatchShortOrUnrelatedWords(t *testing.T) {
+	t.Parallel()
+
+	rows := []row{{"Cat", nil}, {"Queens", nil}, {"Radiohead", nil}}
+
+	assert.Empty(t, rankNames("cot", rows), "three letters is too short to guess at")
+	assert.Empty(t, rankNames("zebra", rows))
+}
