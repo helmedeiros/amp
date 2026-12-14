@@ -26,6 +26,9 @@ type Player interface {
 	// PlaySearch loads the search results into the queue rotated so the track at
 	// start is first, and plays from the top.
 	PlaySearch(ctx context.Context, query string, limit, start int) error
+	// PlayArtist loads every library track by exactly this artist into the queue
+	// (album, then track order) and plays it, returning how many were queued.
+	PlayArtist(ctx context.Context, name string) (int, error)
 	// PlayPlaylist plays the named user playlist.
 	PlayPlaylist(ctx context.Context, name string) error
 	// PlayAlbum loads the named album into the queue in track order and plays it,

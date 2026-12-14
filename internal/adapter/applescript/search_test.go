@@ -150,3 +150,29 @@ func TestQueueIDsScriptFetchesTracksByDatabaseID(t *testing.T) {
 	assert.Contains(t, s, "lib.tracks.byId(i)")
 	assert.NotContains(t, s, "lib.tracks[i]", "positional access misaligns with the bulk columns")
 }
+
+func TestPlayerPlayArtistQueuesOnlyThatArtistsTracks(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeRunner{outs: [][]byte{[]byte(library), []byte(`{"queued":1}`)}}
+
+	n, err := newPlayer(fake).PlayArtist(context.Background(), "daft punk")
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
+	require.Len(t, fake.calls, 2)
+	assert.Contains(t, fake.calls[1].script, `const want = ["P2"];`, "only Daft Punk's own track, not the LCD song named after them")
+	assert.Contains(t, fake.calls[1].script, "if (true && n > 0) pl.play();")
+}
+
+func TestPlayerPlayArtistWithNoTracksLeavesQueue(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeRunner{out: []byte(library)}
+
+	n, err := newPlayer(fake).PlayArtist(context.Background(), "metallica")
+
+	require.NoError(t, err)
+	assert.Zero(t, n)
+	assert.Len(t, fake.calls, 1)
+}

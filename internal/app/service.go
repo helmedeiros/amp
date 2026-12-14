@@ -146,6 +146,14 @@ func (s *Service) PlayQuery(ctx context.Context, query string, limit int) (port.
 		}
 	}
 
+	if artists, err := s.player.Artists(ctx); err == nil {
+		for _, a := range artists {
+			if strings.EqualFold(a, q) {
+				return s.PlayArtist(ctx, a)
+			}
+		}
+	}
+
 	tracks, err := s.player.Search(ctx, q, limit)
 	if err != nil {
 		return port.PlayResult{}, fmt.Errorf("play: %w", err)
@@ -163,6 +171,18 @@ func (s *Service) PlayQuery(ctx context.Context, query string, limit int) (port.
 		label = first.Artist + " — " + first.Name
 	}
 	return port.PlayResult{Kind: "track", Label: label}, nil
+}
+
+// PlayArtist plays every library track by exactly this artist.
+func (s *Service) PlayArtist(ctx context.Context, name string) (port.PlayResult, error) {
+	n, err := s.player.PlayArtist(ctx, name)
+	if err != nil {
+		return port.PlayResult{}, fmt.Errorf("play artist: %w", err)
+	}
+	if n == 0 {
+		return port.PlayResult{}, fmt.Errorf("play artist: no tracks by %q in your library", name)
+	}
+	return port.PlayResult{Kind: "artist", Label: name}, nil
 }
 
 // fillAlbumIfPartial adds an album's missing tracks via the Apple Music catalog

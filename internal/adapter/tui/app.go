@@ -878,9 +878,15 @@ func (m app) playSelection() tea.Cmd {
 		return nil
 	}
 	name := vals[idx]
-	ctx, ctrl := m.ctx, m.ctrl
+	ctx, ctrl, tab := m.ctx, m.ctrl, m.active
 	return func() tea.Msg {
-		res, err := ctrl.PlayQuery(ctx, name, searchLimit)
+		var res port.PlayResult
+		var err error
+		if tab == tabArtists {
+			res, err = ctrl.PlayArtist(ctx, name) // the row is an artist, never an album/playlist of that name
+		} else {
+			res, err = ctrl.PlayQuery(ctx, name, searchLimit)
+		}
 		if err != nil {
 			return actionErrMsg{err: err}
 		}

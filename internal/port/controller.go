@@ -33,6 +33,9 @@ type Controller interface {
 	// PlayQuery resumes playback when query is empty, otherwise resolves it to a
 	// playlist, album, or track search and plays it.
 	PlayQuery(ctx context.Context, query string, limit int) (PlayResult, error)
+	// PlayArtist plays every library track by exactly this artist, without
+	// resolving the name as a playlist, album or text search.
+	PlayArtist(ctx context.Context, name string) (PlayResult, error)
 	// Search returns library tracks matching query, up to limit (<= 0 for all).
 	Search(ctx context.Context, query string, limit int) ([]music.Track, error)
 	// PlaySearch plays the search results starting at the chosen index, queueing
