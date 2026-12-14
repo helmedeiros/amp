@@ -202,3 +202,25 @@ func TestSearchRequiresEveryWord(t *testing.T) {
 	assert.Empty(t, music.Search("one metallica", lib))
 	assert.Empty(t, music.Search("   ", lib))
 }
+
+func TestSearchFallsBackToTypoTolerantMatch(t *testing.T) {
+	t.Parallel()
+
+	lib := []music.LibraryTrack{
+		lt("Come as You Are", "Nirvana", "Nevermind", 10),
+		lt("Gorgon", "Utsu-P", "Unknown Album", 1),
+	}
+
+	got := music.Search("nirvna", lib)
+
+	assert.Equal(t, []string{"Come as You Are · Nirvana"}, names(got))
+}
+
+func TestSearchPrefersLiteralMatchesOverTheTypoFallback(t *testing.T) {
+	t.Parallel()
+
+	lib := []music.LibraryTrack{lt("Nirvana", "Sound Garden", "Louder", 1)}
+
+	assert.Equal(t, []string{"Nirvana · Sound Garden"}, names(music.Search("nirvana", lib)))
+	assert.Empty(t, music.Search("zzzzzz", lib))
+}
