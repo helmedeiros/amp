@@ -58,6 +58,10 @@ func Search(query string, tracks []LibraryTrack) []LibraryTrack {
 		}
 	}
 
+	if len(hits) == 0 {
+		return typoSearch(query, tracks)
+	}
+
 	sort.SliceStable(hits, func(i, j int) bool {
 		a, b := hits[i], hits[j]
 		switch {
@@ -77,6 +81,23 @@ func Search(query string, tracks []LibraryTrack) []LibraryTrack {
 	out := make([]LibraryTrack, len(hits))
 	for i, h := range hits {
 		out[i] = h.LibraryTrack
+	}
+	return out
+}
+
+// typoSearch is the fallback when no track matches literally: it ranks with the
+// shared Match engine, which tolerates typos and acronyms, so the Search tab
+// finds "nirvna" exactly as the filtered tabs do.
+func typoSearch(query string, tracks []LibraryTrack) []LibraryTrack {
+	order := Rank(query, tracks, func(t LibraryTrack) Candidate {
+		return Candidate{Primary: t.Name, Secondary: []string{t.Artist, t.Album}}
+	})
+	if len(order) == 0 {
+		return nil
+	}
+	out := make([]LibraryTrack, len(order))
+	for i, idx := range order {
+		out[i] = tracks[idx]
 	}
 	return out
 }
