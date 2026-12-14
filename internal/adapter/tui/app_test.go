@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -137,23 +138,24 @@ func TestFetchTab(t *testing.T) {
 		albums:    []music.Album{{Name: "Discovery", Artist: "Daft Punk"}},
 	}
 
-	q, _, qk, _ := fetchTab(context.Background(), ctrl, tabQueue, queueView{})
+	q, _, qc, _ := fetchTab(context.Background(), ctrl, tabQueue, queueView{})
 	assert.Equal(t, []string{"Utsu-P — Gorgon"}, q)
-	assert.Equal(t, []string{"utsu-p  gorgon"}, qk, "queue key carries artist+album+title")
+	assert.Equal(t, []music.Candidate{{Primary: "Gorgon", Secondary: []string{"Utsu-P", ""}}}, qc, "queue candidate is the title, with artist and album weaker")
 
-	p, pv, pk, _ := fetchTab(context.Background(), ctrl, tabPlaylists, queueView{})
+	p, pv, pc, _ := fetchTab(context.Background(), ctrl, tabPlaylists, queueView{})
 	assert.Equal(t, []string{"Chill  (42)"}, p)
 	assert.Equal(t, []string{"Chill"}, pv, "playlist action value is the name")
-	assert.Equal(t, []string{"chill daft punk"}, pk, "playlist key carries its artists")
+	assert.Equal(t, []music.Candidate{{Primary: "Chill", Secondary: []string{"Daft Punk"}}}, pc, "playlist candidate carries its artists as secondary")
 
-	a, av, _, _ := fetchTab(context.Background(), ctrl, tabArtists, queueView{})
+	a, av, ac, _ := fetchTab(context.Background(), ctrl, tabArtists, queueView{})
 	assert.Equal(t, []string{"Daft Punk"}, a)
 	assert.Equal(t, []string{"Daft Punk"}, av)
+	assert.Equal(t, []music.Candidate{{Primary: "Daft Punk"}}, ac)
 
-	al, alv, alk, _ := fetchTab(context.Background(), ctrl, tabAlbums, queueView{})
+	al, alv, alc, _ := fetchTab(context.Background(), ctrl, tabAlbums, queueView{})
 	assert.Equal(t, []string{"Daft Punk — Discovery"}, al, "album line shows artist")
 	assert.Equal(t, []string{"Discovery"}, alv, "album play target is the name")
-	assert.Equal(t, []string{"discovery daft punk"}, alk)
+	assert.Equal(t, []music.Candidate{{Primary: "Discovery", Secondary: []string{"Daft Punk"}}}, alc)
 }
 
 func TestAppEnterPlaysQueueByIndex(t *testing.T) {
@@ -913,4 +915,92 @@ func TestAppQuits(t *testing.T) {
 	next, cmd := newTestApp(&stubController{}).Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
 	assert.True(t, next.(app).quitting)
 	assert.NotNil(t, cmd)
+}
+
+func typeFilter(t *testing.T, m app, q string) app {
+	t.Helper()
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+	m = next.(app)
+	for _, r := range q {
+		next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		m = next.(app)
+	}
+	return m
+}
+
+func TestAppFilterShowsBestMatchFirstAndPlaysIt(t *testing.T) {
+	t.Parallel()
+
+	ctrl := &stubController{}
+	m := newTestApp(ctrl)
+	m.active = tabPlaylists
+	next, _ := m.Update(tabItemsMsg{
+		tab:    tabPlaylists,
+		items:  []string{"Favourite Songs  (1653)", "Hits Globais  (414)", "This Is Nirvana  (40)"},
+		values: []string{"Favourite Songs", "Hits Globais", "This Is Nirvana"},
+		cands: []music.Candidate{
+			{Primary: "Favourite Songs", Secondary: []string{"Nirvana"}},
+			{Primary: "Hits Globais", Secondary: []string{"Nirvana"}},
+			{Primary: "This Is Nirvana", Secondary: []string{"Nirvana"}},
+		},
+	})
+	m = next.(app)
+
+	m = typeFilter(t, m, "nirvana")
+
+	require.Equal(t, 3, m.lists[tabPlaylists].Len())
+	view := m.View()
+	assert.Less(t, strings.Index(view, "This Is Nirvana"), strings.Index(view, "Hits Globais"), "name match is listed first")
+
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter}) // keep filter
+	m = next.(app)
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter}) // play highlighted
+	require.NotNil(t, cmd)
+	cmd()
+	assert.Equal(t, "This Is Nirvana", ctrl.playedName, "the best match is the highlighted, played row")
+}
+
+func filteredOrder(t *testing.T, tab tabID, items []string, cands []music.Candidate, q string) []string {
+	t.Helper()
+	m := newTestApp(&stubController{})
+	m.active = tab
+	next, _ := m.Update(tabItemsMsg{tab: tab, items: items, values: items, cands: cands})
+	m = next.(app)
+	m = typeFilter(t, m, q)
+	return m.lists[tab].items
+}
+
+func TestAppArtistsFilterRanksPrefixBeforeMidNameWord(t *testing.T) {
+	t.Parallel()
+
+	names := []string{"The Three Queens", "Queens of the Stone Age"}
+	got := filteredOrder(t, tabArtists, names, artistCandidates(names), "queens")
+
+	assert.Equal(t, []string{"Queens of the Stone Age", "The Three Queens"}, got)
+}
+
+func TestAppAlbumsFilterRanksNamedAlbumBeforeArtistAlbums(t *testing.T) {
+	t.Parallel()
+
+	albums := []music.Album{
+		{Name: "In Utero", Artist: "Nirvana"},
+		{Name: "Nirvana", Artist: "Nirvana"},
+		{Name: "Nevermind", Artist: "Nirvana"},
+	}
+	got := filteredOrder(t, tabAlbums, albumLines(albums), albumCandidates(albums), "nirvana")
+
+	assert.Equal(t, "Nirvana — Nirvana", got[0], "album named after the query comes first")
+	assert.Len(t, got, 3, "the artist's other albums still match")
+}
+
+func TestAppQueueFilterRanksTitleBeforeArtistMatch(t *testing.T) {
+	t.Parallel()
+
+	tracks := []music.Track{
+		{Name: "Come as You Are", Artist: "Nirvana"},
+		{Name: "Nirvana", Artist: "Sound Garden"},
+	}
+	got := filteredOrder(t, tabQueue, trackLines(tracks), trackCandidates(tracks), "nirvana")
+
+	assert.Equal(t, "Sound Garden — Nirvana", got[0], "title match outranks artist-only match")
 }
