@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-12-14
+
+### Added
+
+- **Playing an artist queues exactly that artist's tracks.** Enter on the
+  Artists tab, or `amp play` with an exact artist name, loads the artist's
+  library tracks in album and track order instead of running a text search that
+  also pulled in unrelated songs that merely mention the name.
+- **Typo and acronym tolerance.** `nirvna` finds Nirvana and `qotsa` finds
+  Queens of the Stone Age, in the TUI filters and in search. Literal matches
+  always rank first.
+
+### Changed
+
+- **The TUI filter lists the best match first on every tab.** Filtering for
+  `nirvana` used to keep library order, putting the playlist named "This Is
+  Nirvana" last. Rows are now ranked: exact name, then prefix, whole word and
+  mid-word hits; a match in the name beats one in a secondary field (a
+  playlist's artists, an album's artist); for tracks, title and artist count
+  equally. Words can be typed in any order.
+
 ## [0.12.1] - 2026-12-07
 
 ### Fixed
