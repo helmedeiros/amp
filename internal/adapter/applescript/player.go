@@ -120,6 +120,28 @@ func (p *Player) rank(ctx context.Context, query string, limit int) ([]music.Lib
 	return ranked, nil
 }
 
+// PlayArtist queues every library track by exactly this artist and plays it,
+// returning how many were queued (0 leaves the queue untouched).
+func (p *Player) PlayArtist(ctx context.Context, name string) (int, error) {
+	out, err := p.run.Run(ctx, javaScript, libraryTracksScript)
+	if err != nil {
+		return 0, err
+	}
+	lib, err := parseLibraryTracks(out)
+	if err != nil {
+		return 0, err
+	}
+	tracks := music.ArtistTracks(name, lib)
+	if len(tracks) == 0 {
+		return 0, nil
+	}
+	if len(tracks) > music.MaxQueueSize {
+		tracks = tracks[:music.MaxQueueSize]
+	}
+	_, err = p.run.Run(ctx, javaScript, queueIDsScript(trackIDs(tracks), true, music.MaxQueueSize))
+	return len(tracks), err
+}
+
 // PlayPlaylist plays the named user playlist.
 func (p *Player) PlayPlaylist(ctx context.Context, name string) error {
 	_, err := p.run.Run(ctx, javaScript, playPlaylistScript(name))

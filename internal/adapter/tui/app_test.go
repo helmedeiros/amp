@@ -75,6 +75,12 @@ func (s *stubController) PlayQuery(_ context.Context, query string, _ int) (port
 	return s.playResult, nil
 }
 
+func (s *stubController) PlayArtist(_ context.Context, name string) (port.PlayResult, error) {
+	s.calls = append(s.calls, "PlayArtist")
+	s.playedName = name
+	return s.playResult, nil
+}
+
 func (s *stubController) SourceTracks(_ context.Context, src music.Source, album string) ([]music.Track, error) {
 	s.calls = append(s.calls, "SourceTracks")
 	s.sourceAsked = queueView{src: src, album: album}
@@ -231,7 +237,7 @@ func TestAppSlashFiltersTabAndPlaysMappedItem(t *testing.T) {
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	require.NotNil(t, cmd)
 	cmd()
-	assert.Equal(t, []string{"PlayQuery"}, ctrl.calls)
+	assert.Equal(t, []string{"PlayArtist"}, ctrl.calls)
 	assert.Equal(t, "Daft Hands", ctrl.playedName)
 }
 
@@ -367,7 +373,7 @@ func TestAppSwitchTabClearsFilter(t *testing.T) {
 	assert.Equal(t, 2, m.lists[tabQueue].Len(), "full queue restored after switching tabs")
 }
 
-func TestAppEnterPlaysArtistByName(t *testing.T) {
+func TestAppEnterOnArtistPlaysTheArtistExplicitly(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &stubController{}
@@ -379,7 +385,7 @@ func TestAppEnterPlaysArtistByName(t *testing.T) {
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	require.NotNil(t, cmd)
 	cmd()
-	assert.Equal(t, []string{"PlayQuery"}, ctrl.calls)
+	assert.Equal(t, []string{"PlayArtist"}, ctrl.calls, "an Artists-tab play must not be re-resolved as playlist/album/search")
 	assert.Equal(t, "Daft Punk", ctrl.playedName)
 }
 

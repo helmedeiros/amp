@@ -59,6 +59,12 @@ func (f *fakeController) PlayQuery(_ context.Context, query string, limit int) (
 	return f.playRet, nil
 }
 
+func (f *fakeController) PlayArtist(_ context.Context, name string) (port.PlayResult, error) {
+	f.calls = append(f.calls, "PlayArtist")
+	f.playQuery = name
+	return f.playRet, nil
+}
+
 func (f *fakeController) Search(_ context.Context, query string, limit int) ([]music.Track, error) {
 	f.calls = append(f.calls, "Search")
 	f.searchQuery, f.searchLimit = query, limit

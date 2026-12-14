@@ -22,6 +22,7 @@ type fakePlayer struct {
 	shuffleSet   *bool
 	repeatSet    *music.RepeatMode
 	calls        []string
+	artistTracks int
 	setVolErr    error
 	searchQuery  string
 	searchLimit  int
@@ -105,6 +106,12 @@ func (f *fakePlayer) PlaySearch(_ context.Context, query string, limit, start in
 	f.calls = append(f.calls, "PlaySearch")
 	f.searchQuery, f.searchLimit, f.playStart = query, limit, start
 	return nil
+}
+
+func (f *fakePlayer) PlayArtist(_ context.Context, name string) (int, error) {
+	f.calls = append(f.calls, "PlayArtist")
+	f.playedName = name
+	return f.artistTracks, nil
 }
 
 func (f *fakePlayer) PlayPlaylist(_ context.Context, name string) error {
@@ -518,7 +525,7 @@ func TestServicePlayQueryFallsBackToTrackSearch(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "track", res.Kind)
 	assert.Equal(t, "Utsu-P — Gorgon", res.Label)
-	assert.Equal(t, []string{"Playlists", "Albums", "Search", "PlaySearch"}, fake.calls)
+	assert.Equal(t, []string{"Playlists", "Albums", "Artists", "Search", "PlaySearch"}, fake.calls)
 	assert.Equal(t, 0, fake.playStart)
 }
 
@@ -924,4 +931,41 @@ func TestServiceTakeOverRejectsBadInput(t *testing.T) {
 	require.Error(t, err)
 
 	assert.Empty(t, fake.calls)
+}
+
+func TestServicePlayArtistPlaysTheArtistNotAMatchingAlbum(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakePlayer{artistTracks: 12, albums: []music.Album{{Name: "Nirvana", Artist: "Nirvana"}}}
+	svc := app.NewService(fake, &memStore{})
+
+	res, err := svc.PlayArtist(context.Background(), "Nirvana")
+
+	require.NoError(t, err)
+	assert.Equal(t, "artist", res.Kind)
+	assert.Equal(t, "Nirvana", res.Label)
+	assert.Equal(t, []string{"PlayArtist"}, fake.calls, "no playlist/album resolution for an explicit artist")
+}
+
+func TestServicePlayArtistErrorsWhenNoTracks(t *testing.T) {
+	t.Parallel()
+
+	svc := app.NewService(&fakePlayer{}, &memStore{})
+
+	_, err := svc.PlayArtist(context.Background(), "Nobody")
+
+	assert.ErrorContains(t, err, `no tracks by "Nobody"`)
+}
+
+func TestServicePlayQueryResolvesAnExactArtistBeforeTextSearch(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakePlayer{artistTracks: 3, names: []string{"Queens of the Stone Age"}}
+	svc := app.NewService(fake, &memStore{})
+
+	res, err := svc.PlayQuery(context.Background(), "queens of the stone age", 50)
+
+	require.NoError(t, err)
+	assert.Equal(t, "artist", res.Kind)
+	assert.Equal(t, []string{"Playlists", "Albums", "Artists", "PlayArtist"}, fake.calls)
 }
