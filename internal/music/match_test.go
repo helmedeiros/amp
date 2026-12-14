@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/helmedeiros/amp/internal/music"
 )
@@ -35,6 +36,29 @@ func TestRankPutsNameMatchBeforeArtistOnlyMatch(t *testing.T) {
 	}
 
 	assert.Equal(t, []string{"This Is Nirvana", "Hits Globais", "Favourite Songs"}, rankNames("nirvana", rows))
+}
+
+func TestRankTreatsAlsoFieldsAsStronglyAsThePrimary(t *testing.T) {
+	t.Parallel()
+
+	rows := []struct {
+		name string
+		c    music.Candidate
+	}{
+		{"album only", music.Candidate{Primary: "Smells Like Teen Spirit", Secondary: []string{"Nirvana Tribute"}}},
+		{"artist", music.Candidate{Primary: "Come as You Are", Also: []string{"Nirvana"}}},
+	}
+
+	order := music.Rank("nirvana", rows, func(r struct {
+		name string
+		c    music.Candidate
+	},
+	) music.Candidate {
+		return r.c
+	})
+
+	require.Len(t, order, 2)
+	assert.Equal(t, "artist", rows[order[0]].name, "an Also hit outranks a secondary hit")
 }
 
 func TestRankPrefersExactThenPrefixThenWordThenSubstring(t *testing.T) {
