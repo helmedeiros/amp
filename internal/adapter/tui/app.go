@@ -36,7 +36,8 @@ type (
 		tab    tabID
 		items  []string
 		values []string
-		keys   []string // per-row filter keys (lowercased; may include artists)
+		keys   []string // queue identity keys (artist+album+title), see trackKey
+		cands  []music.Candidate
 		tracks []music.Track
 		view   queueView
 		err    error
@@ -122,9 +123,10 @@ type app struct {
 
 	active tabID
 	lists  []list
-	items  [][]string // per-tab full display lines (source for filtering)
-	values [][]string // per-tab action targets (playlist/album/artist names)
-	keys   [][]string // per-tab, per-row filter keys (lowercased, artist-aware)
+	items  [][]string          // per-tab full display lines (source for filtering)
+	values [][]string          // per-tab action targets (playlist/album/artist names)
+	keys   [][]string          // Queue-only identity keys used to find the playing track
+	cands  [][]music.Candidate // per-tab, per-row match candidates the filter ranks
 	loaded []bool
 
 	// sig is the last library signature seen; a different one means the library
@@ -193,6 +195,7 @@ func newApp(ctx context.Context, ctrl port.Controller, stream <-chan music.Statu
 		items:     make([][]string, len(tabNames)),
 		values:    make([][]string, len(tabNames)),
 		keys:      make([][]string, len(tabNames)),
+		cands:     make([][]music.Candidate, len(tabNames)),
 		loaded:    make([]bool, len(tabNames)),
 		catalogOn: ctrl.CatalogEnabled(),
 		width:     80, height: 24,
@@ -220,18 +223,19 @@ func (m app) loadTab(tab tabID) tea.Cmd {
 	return func() tea.Msg {
 		if tab == tabQueue {
 			ts, err := queueTracks(ctx, ctrl, view)
-			return tabItemsMsg{tab: tab, items: trackLines(ts), keys: trackKeys(ts), tracks: ts, view: view, err: err}
+			return tabItemsMsg{tab: tab, items: trackLines(ts), keys: trackKeys(ts), cands: trackCandidates(ts), tracks: ts, view: view, err: err}
 		}
-		items, values, keys, err := fetchTab(ctx, ctrl, tab, view)
-		return tabItemsMsg{tab: tab, items: items, values: values, keys: keys, view: view, err: err}
+		items, values, cands, err := fetchTab(ctx, ctrl, tab, view)
+		return tabItemsMsg{tab: tab, items: items, values: values, cands: cands, view: view, err: err}
 	}
 }
 
 // fetchTab returns the display lines, the per-row action targets (playlist/
 // album/artist names; nil for the Queue, which acts by index), and the per-row
-// filter keys. A key is what `/` matches against and may carry more than the
-// visible line — e.g. a playlist's artists — so filtering by an artist finds
-// playlists that merely contain them.
+// match candidates. A candidate is what `/` ranks against: the name the user
+// types plus weaker secondary fields — e.g. a playlist's artists — so filtering
+// by an artist still finds playlists that merely contain them, below the ones
+// named after it.
 func queueTracks(ctx context.Context, ctrl port.Controller, view queueView) ([]music.Track, error) {
 	if view.following() {
 		return ctrl.SourceTracks(ctx, view.src, view.album)
@@ -239,20 +243,20 @@ func queueTracks(ctx context.Context, ctrl port.Controller, view queueView) ([]m
 	return ctrl.Queue(ctx)
 }
 
-func fetchTab(ctx context.Context, ctrl port.Controller, tab tabID, view queueView) (items, values, keys []string, err error) {
+func fetchTab(ctx context.Context, ctrl port.Controller, tab tabID, view queueView) (items, values []string, cands []music.Candidate, err error) {
 	switch tab {
 	case tabQueue:
 		ts, err := queueTracks(ctx, ctrl, view)
-		return trackLines(ts), nil, trackKeys(ts), err
+		return trackLines(ts), nil, trackCandidates(ts), err
 	case tabPlaylists:
 		ps, err := ctrl.Playlists(ctx)
-		return playlistLines(ps), playlistNames(ps), playlistKeys(ps), err
+		return playlistLines(ps), playlistNames(ps), playlistCandidates(ps), err
 	case tabArtists:
 		names, err := ctrl.Artists(ctx)
-		return names, names, lowerAll(names), err
+		return names, names, artistCandidates(names), err
 	case tabAlbums:
 		al, err := ctrl.Albums(ctx)
-		return albumLines(al), albumNames(al), albumKeys(al), err
+		return albumLines(al), albumNames(al), albumCandidates(al), err
 	default:
 		return nil, nil, nil, nil
 	}
@@ -287,6 +291,7 @@ func (m app) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.items[msg.tab] = msg.items
 			m.values[msg.tab] = msg.values
 			m.keys[msg.tab] = msg.keys
+			m.cands[msg.tab] = msg.cands
 			m.loaded[msg.tab] = true
 			if msg.tab == tabQueue {
 				m.queueTracks = msg.tracks
@@ -702,32 +707,35 @@ func (m *app) reselect(tab tabID, line string) {
 	}
 }
 
-// applyView sets the active tab's visible rows from its full items, narrowing to
-// the filter query (case-insensitive substring) when one is set. viewMap records
-// the original index of each visible row so a play maps back correctly. The
-// Search tab is never filtered locally (it searches the library instead).
+// applyView sets the active tab's visible rows from its full items, keeping the
+// rows that match the filter query and ordering them best match first (see
+// music.Rank). viewMap records the original index of each visible row so a play
+// maps back correctly. The Search tab is never filtered locally (it searches
+// the library instead).
 func (m *app) applyView() {
 	tab := m.active
 	full := m.items[tab]
-	q := strings.ToLower(strings.TrimSpace(m.filterQuery))
+	q := strings.TrimSpace(m.filterQuery)
 	if q == "" || tab == tabSearch {
 		m.viewMap = nil
 		m.lists[tab].SetItems(full)
 		return
 	}
 
-	keys := m.keys[tab]
-	shown := make([]string, 0, len(full))
-	vm := make([]int, 0, len(full))
-	for i, it := range full {
-		key := strings.ToLower(it)
-		if i < len(keys) {
-			key = keys[i] // artist-aware key (already lowercased)
+	cands := m.cands[tab]
+	rows := make([]int, len(full))
+	for i := range rows {
+		rows[i] = i
+	}
+	vm := music.Rank(q, rows, func(i int) music.Candidate {
+		if i < len(cands) {
+			return cands[i]
 		}
-		if strings.Contains(key, q) {
-			shown = append(shown, it)
-			vm = append(vm, i)
-		}
+		return music.Candidate{Primary: full[i]} // no richer candidate supplied
+	})
+	shown := make([]string, len(vm))
+	for i, orig := range vm {
+		shown[i] = full[orig]
 	}
 	m.viewMap = vm
 	m.lists[tab].SetItems(shown)
@@ -820,7 +828,7 @@ func (m *app) followSource() tea.Cmd {
 		return nil
 	}
 	m.queue = v
-	m.items[tabQueue], m.keys[tabQueue] = nil, nil
+	m.items[tabQueue], m.keys[tabQueue], m.cands[tabQueue] = nil, nil, nil
 	m.loaded[tabQueue] = false
 	m.refreshView(tabQueue)
 	if m.active != tabQueue {
@@ -1162,14 +1170,15 @@ func playlistNames(ps []music.Playlist) []string {
 	return names
 }
 
-// playlistKeys builds each playlist's filter key from its name plus the artists
-// it contains, so filtering by an artist surfaces playlists that include them.
-func playlistKeys(ps []music.Playlist) []string {
-	keys := make([]string, len(ps))
+// playlistCandidates ranks a playlist by its name; the artists it contains are
+// weaker secondary fields, so filtering by an artist still surfaces playlists
+// that merely include them, below the ones named after it.
+func playlistCandidates(ps []music.Playlist) []music.Candidate {
+	cands := make([]music.Candidate, len(ps))
 	for i, p := range ps {
-		keys[i] = strings.ToLower(p.Name + " " + strings.Join(p.Artists, " "))
+		cands[i] = music.Candidate{Primary: p.Name, Secondary: p.Artists}
 	}
-	return keys
+	return cands
 }
 
 // albumLines renders "Artist — Album" (just the album when the artist is
@@ -1195,13 +1204,32 @@ func albumNames(albums []music.Album) []string {
 	return names
 }
 
-// albumKeys builds each album's filter key from its name and artist.
-func albumKeys(albums []music.Album) []string {
-	keys := make([]string, len(albums))
+// albumCandidates ranks an album by its name, with its artist as a weaker field.
+func albumCandidates(albums []music.Album) []music.Candidate {
+	cands := make([]music.Candidate, len(albums))
 	for i, a := range albums {
-		keys[i] = strings.ToLower(a.Name + " " + a.Artist)
+		cands[i] = music.Candidate{Primary: a.Name, Secondary: []string{a.Artist}}
 	}
-	return keys
+	return cands
+}
+
+// artistCandidates ranks an artist by its name.
+func artistCandidates(names []string) []music.Candidate {
+	cands := make([]music.Candidate, len(names))
+	for i, n := range names {
+		cands[i] = music.Candidate{Primary: n}
+	}
+	return cands
+}
+
+// trackCandidates ranks a queue track by its title, with artist and album as
+// weaker fields.
+func trackCandidates(tracks []music.Track) []music.Candidate {
+	cands := make([]music.Candidate, len(tracks))
+	for i, t := range tracks {
+		cands[i] = music.Candidate{Primary: t.Name, Secondary: []string{t.Artist, t.Album}}
+	}
+	return cands
 }
 
 // trackKeys builds each track's filter key from its artist, album, and title.
@@ -1217,15 +1245,6 @@ func trackKeys(tracks []music.Track) []string {
 // the queue and to locate the currently playing track within it.
 func trackKey(t music.Track) string {
 	return strings.ToLower(t.Artist + " " + t.Album + " " + t.Name)
-}
-
-// lowerAll returns a lowercased copy of each string, for use as filter keys.
-func lowerAll(ss []string) []string {
-	keys := make([]string, len(ss))
-	for i, s := range ss {
-		keys[i] = strings.ToLower(s)
-	}
-	return keys
 }
 
 func artistTitle(t music.Track) string {
