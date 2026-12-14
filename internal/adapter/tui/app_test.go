@@ -146,7 +146,7 @@ func TestFetchTab(t *testing.T) {
 
 	q, _, qc, _ := fetchTab(context.Background(), ctrl, tabQueue, queueView{})
 	assert.Equal(t, []string{"Utsu-P — Gorgon"}, q)
-	assert.Equal(t, []music.Candidate{{Primary: "Gorgon", Secondary: []string{"Utsu-P", ""}}}, qc, "queue candidate is the title, with artist and album weaker")
+	assert.Equal(t, []music.Candidate{{Primary: "Gorgon", Also: []string{"Utsu-P"}, Secondary: []string{""}}}, qc, "queue candidate is title or artist, with the album weaker")
 
 	p, pv, pc, _ := fetchTab(context.Background(), ctrl, tabPlaylists, queueView{})
 	assert.Equal(t, []string{"Chill  (42)"}, p)
@@ -999,14 +999,52 @@ func TestAppAlbumsFilterRanksNamedAlbumBeforeArtistAlbums(t *testing.T) {
 	assert.Len(t, got, 3, "the artist's other albums still match")
 }
 
-func TestAppQueueFilterRanksTitleBeforeArtistMatch(t *testing.T) {
+func TestAppQueueFilterRanksArtistMatchBeforeAlbumOnlyMatch(t *testing.T) {
 	t.Parallel()
 
 	tracks := []music.Track{
-		{Name: "Come as You Are", Artist: "Nirvana"},
-		{Name: "Nirvana", Artist: "Sound Garden"},
+		{Name: "Smells Like Teen Spirit", Artist: "Tribute Band", Album: "Nirvana Tribute"},
+		{Name: "Come as You Are", Artist: "Nirvana", Album: "Nevermind"},
 	}
 	got := filteredOrder(t, tabQueue, trackLines(tracks), trackCandidates(tracks), "nirvana")
 
-	assert.Equal(t, "Sound Garden — Nirvana", got[0], "title match outranks artist-only match")
+	assert.Equal(t, "Nirvana — Come as You Are (Nevermind)", got[0], "artist match outranks an album-only match")
+}
+
+// Every filtered tab must put the row the user most plausibly means first, for
+// the same query typed on any of them.
+func TestAppEveryTabListsTheBestMatchFirst(t *testing.T) {
+	t.Parallel()
+
+	playlists := []music.Playlist{
+		{Name: "Favourite Songs", Artists: []string{"Nirvana"}},
+		{Name: "This Is Nirvana", Artists: []string{"Nirvana"}},
+	}
+	artists := []string{"Nirvana Tribute", "Nirvana"}
+	albums := []music.Album{{Name: "In Utero", Artist: "Nirvana"}, {Name: "Nirvana", Artist: "Nirvana"}}
+	tracks := []music.Track{
+		{Name: "Smells Like Teen Spirit", Artist: "Tribute Band", Album: "Nirvana Tribute"},
+		{Name: "Come as You Are", Artist: "Nirvana", Album: "Nevermind"},
+	}
+
+	cases := []struct {
+		name  string
+		tab   tabID
+		items []string
+		cands []music.Candidate
+		first string
+	}{
+		{"playlists", tabPlaylists, playlistLines(playlists), playlistCandidates(playlists), "This Is Nirvana  (0)"},
+		{"artists", tabArtists, artists, artistCandidates(artists), "Nirvana"},
+		{"albums", tabAlbums, albumLines(albums), albumCandidates(albums), "Nirvana — Nirvana"},
+		{"queue", tabQueue, trackLines(tracks), trackCandidates(tracks), "Nirvana — Come as You Are (Nevermind)"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			got := filteredOrder(t, c.tab, c.items, c.cands, "nirvana")
+			require.NotEmpty(t, got)
+			assert.Equal(t, c.first, got[0])
+		})
+	}
 }

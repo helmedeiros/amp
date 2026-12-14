@@ -94,6 +94,14 @@ amp status     # now served from the cache (~instant)
 - `j`/`k` move, `Enter` plays the highlighted item, `space` toggles play/pause,
   `n`/`p` skip to the next/previous track, `/` types a search query, `r`
   refreshes, `T` switches theme, `q` quits.
+- `/` filters the Queue, Playlists, Artists and Albums tabs, best match first
+  (the same ranking on every tab): an exact name beats a name that starts with
+  your words, then whole-word and mid-word hits. A match in the name beats one
+  in a secondary field (a playlist's artists, an album's artist); for tracks the
+  title and artist count equally. Words can come in any order, case, accents
+  and `&` are ignored, and when nothing matches literally it tolerates a typo
+  (`nirvna`) or an acronym (`qotsa`). Enter on an artist plays that artist's
+  tracks only.
 - The Queue follows Music.app. When playback starts outside amp (in Music.app,
   with Siri, a remote, or media keys), the Queue switches to what is playing,
   marks the current track, and says where it comes from. A playlist is shown

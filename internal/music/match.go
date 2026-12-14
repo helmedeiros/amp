@@ -6,10 +6,12 @@ import (
 )
 
 // Candidate is one rankable row: a Primary field (the name the user sees and
-// is most likely typing) and optional Secondary fields (artist, album, member
-// artists) that count for less.
+// is most likely typing), Also fields that are just as likely to be typed (a
+// track's artist, which people search by as often as by title), and Secondary
+// fields (album, member artists) that count for less.
 type Candidate struct {
 	Primary   string
+	Also      []string
 	Secondary []string
 }
 
@@ -42,8 +44,13 @@ func Match(query string, c Candidate) (score int, ok bool) {
 	}
 
 	primary := normalize(c.Primary)
+	also := make([]string, len(c.Also))
 	secondary := make([]string, len(c.Secondary))
 	hay := primary
+	for i, a := range c.Also {
+		also[i] = normalize(a)
+		hay += " " + also[i]
+	}
 	for i, s := range c.Secondary {
 		secondary[i] = normalize(s)
 		hay += " " + secondary[i]
@@ -55,6 +62,9 @@ func Match(query string, c Candidate) (score int, ok bool) {
 	}
 
 	best := primaryScores[level(primary, q)]
+	for _, a := range also {
+		best = max(best, primaryScores[level(a, q)])
+	}
 	for _, s := range secondary {
 		best = max(best, secondaryScores[level(s, q)])
 	}

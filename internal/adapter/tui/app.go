@@ -1228,12 +1228,12 @@ func artistCandidates(names []string) []music.Candidate {
 	return cands
 }
 
-// trackCandidates ranks a queue track by its title, with artist and album as
-// weaker fields.
+// trackCandidates ranks a queue track by its title or artist (people filter by
+// either, as in the Search tab), with the album as a weaker field.
 func trackCandidates(tracks []music.Track) []music.Candidate {
 	cands := make([]music.Candidate, len(tracks))
 	for i, t := range tracks {
-		cands[i] = music.Candidate{Primary: t.Name, Secondary: []string{t.Artist, t.Album}}
+		cands[i] = music.Candidate{Primary: t.Name, Also: []string{t.Artist}, Secondary: []string{t.Album}}
 	}
 	return cands
 }
